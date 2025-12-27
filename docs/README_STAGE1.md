@@ -48,14 +48,26 @@ Helpers:
 
 ## How to run (one-run MVP)
 1) Start API: `uvicorn apps.api.main:app --reload --port 8000`.
-2) Create job: `curl -X POST http://127.0.0.1:8000/admin/jobs`.
-3) Upload image: `curl -X POST -F "file=@/path/to/input.png" http://127.0.0.1:8000/admin/jobs/<job_id>/upload`.
-4) Run: `curl -X POST http://127.0.0.1:8000/admin/jobs/<job_id>/run`.
-5) Fetch state: `curl http://127.0.0.1:8000/admin/jobs/<job_id>`.
-6) Download artifacts: `curl -O http://127.0.0.1:8000/admin/jobs/<job_id>/download`.
+2) Health: `curl http://127.0.0.1:8000/health`.
+3) Create job: `curl -X POST http://127.0.0.1:8000/admin/jobs`.
+4) Upload image: `curl -X POST -F "file=@/path/to/input.png" http://127.0.0.1:8000/admin/jobs/<job_id>/upload`.
+5) Run: `curl -X POST 'http://127.0.0.1:8000/admin/jobs/<job_id>/run?force=true'`.
+6) Fetch state: `curl http://127.0.0.1:8000/admin/jobs/<job_id>`.
+7) List artifacts: `curl http://127.0.0.1:8000/admin/jobs/<job_id>/artifacts`.
+8) Download artifacts: `curl -O http://127.0.0.1:8000/admin/jobs/<job_id>/download`.
 
 ## Optional local LLM (Ollama)
 - Config: `iae/config.py` (`USE_LLM`, `MODEL_PLANNER`, `MODEL_CHAT`, `OLLAMA_OPENAI_BASE_URL`).
-- Enable: export `USE_LLM=true` before running API.
+- Enable: `export USE_LLM=true` before running API.
 - Pull models: `ollama pull qwen2.5-coder:7b-instruct`, `ollama pull llama3.2:3b`.
+- Registry: `iae/llm/model_registry.json` (provider/model/base_url/api_key_env per purpose).
+- Prompts: `iae/llm/prompts/plan_agent.txt`, `iae/llm/prompts/response_agent.txt`.
 - If LLM fails or disabled, pipeline falls back to deterministic outputs.
+
+## Eval harness
+- Script: `python -m iae.eval.eval_harness`
+- Reads cases in `data/eval_set/*`, checks required artifacts + coreops schema + non-empty STL, writes `data/eval_set/eval_report.json`.
+
+## CORS / ports
+- API default port: 8000 (adjust uvicorn).
+- CORS allows http://localhost:* and http://127.0.0.1:* for local dev.

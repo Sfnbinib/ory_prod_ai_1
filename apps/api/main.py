@@ -1,15 +1,26 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import List
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 
-from iae.contracts.state_schema import JobState
+from iae import config
+from iae.contracts.state_schema import ArtifactState, JobState
 from iae.pipeline import runner
-from iae.storage.artifacts import append_event, build_project_zip, ensure_job, job_dir, write_json
+from iae.storage.artifacts import append_event, build_project_zip, ensure_job, job_dir, list_artifacts, write_json
 
 app = FastAPI(title="ORYND Stage1 Admin API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 def _safe_artifact_path(job_id: str, name: str) -> Path:
@@ -47,8 +58,11 @@ async def upload_input(job_id: str, file: UploadFile = File(...)) -> dict:
 
 
 @app.post("/admin/jobs/{job_id}/run")
-async def run_job(job_id: str) -> dict:
-    state = runner.run(job_id)
+async def run_job(job_id: str, force: bool = False) -> dict:
+    try:
+        state = runner.run(job_id, force=force)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return state.model_dump()
 
 
@@ -74,3 +88,34 @@ async def download_project(job_id: str):
         zip_path = build_project_zip(job_id)
     return FileResponse(zip_path, media_type="application/zip", filename=f"{job_id}.zip")
 
+
+@app.get("/health")
+async def health() -> JSONResponse:
+    return JSONResponse(
+        {
+            "status": "ok",
+            "version": "stage1-mvp",
+            "use_llm": config.USE_LLM,
+            "planner_model": config.MODEL_PLANNER,
+            "chat_model": config.MODEL_CHAT,
+            "jobs_dir": str(config.JOBS_DIR),
+        }
+    )
+
+
+@app.get("/admin/jobs/{job_id}/artifacts")
+async def list_artifacts_index(job_id: str) -> dict:
+    base = job_dir(job_id)
+    if not base.exists():
+        raise HTTPException(status_code=404, detail="Job not found")
+    entries = []
+    for rel in list_artifacts(job_id):
+        path = base / rel
+        entries.append(
+            {
+                "name": rel,
+                "url": f"/admin/jobs/{job_id}/artifacts/{rel}",
+                "size": path.stat().st_size if path.exists() else None,
+            }
+        )
+    return {"job_id": job_id, "artifacts": entries}

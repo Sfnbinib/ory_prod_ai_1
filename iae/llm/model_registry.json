@@ -1,0 +1,16 @@
+[
+  {
+    "provider": "ollama",
+    "model": "qwen2.5-coder:7b-instruct",
+    "base_url": "http://localhost:11434/v1",
+    "api_key_env": "OLLAMA_API_KEY",
+    "purpose": "plan"
+  },
+  {
+    "provider": "ollama",
+    "model": "llama3.2:3b",
+    "base_url": "http://localhost:11434/v1",
+    "api_key_env": "OLLAMA_API_KEY",
+    "purpose": "response"
+  }
+]
