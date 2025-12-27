@@ -1,0 +1,5 @@
+
+seed: 42
+paths:
+  train_csv: ml/data/processed/train.csv
+  model_dir: ml/data/processed

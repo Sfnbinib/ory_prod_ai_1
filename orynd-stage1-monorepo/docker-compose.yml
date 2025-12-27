@@ -1,0 +1,39 @@
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    environment:
+      MODEL_STRUCTURE_URL: http://model_structure:8001
+    volumes:
+      - ./ml:/app/ml
+      - ./apps/backend:/app/apps/backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      - model_structure
+
+  model_structure:
+    build:
+      context: .
+      dockerfile: apps/model_structure/Dockerfile
+    volumes:
+      - ./apps/model_structure:/app/apps/model_structure
+    ports:
+      - "8001:8001"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_MODEL_API_URL: http://localhost:8001
+    volumes:
+      - ./apps/frontend:/app/apps/frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+      - model_structure

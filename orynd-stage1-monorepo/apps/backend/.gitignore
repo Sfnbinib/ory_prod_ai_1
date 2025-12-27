@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+.next/
+out/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnp.*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv
+.env
+.env.local
+
+# Data & artifacts
+data/
+mlruns/
+*.joblib
+*.pkl
+*.csv
+*.parquet
+*.db
+logs/
