@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*.DS_Store
+.venv/
+venv/
+node_modules/
+
+# Local data/artifacts
+data/jobs/
+data/eval_set/
+
+# Heavy Stage1 assets (keep out of commits)
+ikonaris-iae-stage1/datasets/
+ikonaris-iae-stage1/runs/
+ikonaris-iae-stage1/jobs/
+ikonaris-iae-stage1/wandb/
+ikonaris-iae-stage1/previews/
+ikonaris-iae-stage1/debug/
+ikonaris-iae-stage1/models/
+ikonaris-iae-stage1/weights/
+ikonaris-iae-stage1/logs/
+
+# Archives
+*.zip
