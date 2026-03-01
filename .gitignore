@@ -1,13 +1,31 @@
 __pycache__/
 *.py[cod]
 *.DS_Store
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 .venv/
 venv/
+.venv311/
 node_modules/
+logs/
+*.log
 
 # Local data/artifacts
 data/jobs/
 data/eval_set/
+datasets/
+**/datasets/
+runs/
+checkpoints/
+weights/
+models/
+*.ckpt
+*.pt
+*.pth
+*.onnx
 
 # Heavy Stage1 assets (keep out of commits)
 ikonaris-iae-stage1/datasets/
@@ -22,3 +40,9 @@ ikonaris-iae-stage1/logs/
 
 # Archives
 *.zip
+*.tar
+*.tar.gz
+.env
+.env.*
+.env.local
+!.env.local.example
