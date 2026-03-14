@@ -418,3 +418,1134 @@ This is a **hybrid production + experimental ML system** with:
 - `work/AI MODEL_3/iae/storage/artifacts.py`
 - `work/AI MODEL_3/iae/config.py`
 - `work/AI MODEL_3/apps/web/lib/chat_orchestrator.ts`
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+----------
+ORYND / AI MODEL 3 - Architecture Inspection Document
+
+0. Document purpose
+
+Этот документ фиксирует архитектурную картину репозитория по результатам read-only inspection.
+
+Цель документа:
+	•	показать, что реально находится в архиве;
+	•	отделить активный стек от legacy / archived / auxiliary зон;
+	•	восстановить основные точки входа;
+	•	показать оркестрацию;
+	•	объяснить, как связаны:
+	•	backend,
+	•	pipeline,
+	•	geometry block,
+	•	analytics block,
+	•	storage/artifacts,
+	•	frontend integration points;
+	•	зафиксировать confirmed facts, strongly inferred points, unclear areas.
+
+⸻
+
+1. Inspection boundaries
+
+Inspected archive
+
+/Users/savelijfilcagin/Cursor_Projects/COMPANY_ORYND_Code/archive/ai_model3_artifact.zip
+
+Inspection mode
+	•	Read-only archive inspection only
+	•	No extraction into project tree
+	•	No edits
+	•	No patches
+	•	No refactors
+	•	No file modifications
+
+Focused inspection areas
+	•	work/AI MODEL_3/apps/api
+	•	work/AI MODEL_3/iae/*
+	•	work/AI MODEL_3/tools/*
+	•	work/AI MODEL_3/scripts/*
+	•	sampled work/AI MODEL_3/data/jobs/*
+	•	compared with parallel stacks:
+	•	ikonaris-iae-stage1
+	•	orynd_stage1_admin_portal
+	•	orynd-stage1-monorepo
+	•	ai-core
+
+Important limitation
+
+Архив очень большой, около 492k paths, и значительная часть - это datasets / training artifacts / heavy data trees.
+Поэтому deep inspection был приоритизирован в сторону architecture-critical code, а не в сторону полного line-by-line обхода всех data-heavy зон.
+
+⸻
+
+2. Repository purpose
+
+High-level purpose
+
+Репозиторий выглядит как AI/ML geometry production system, который сочетает:
+	•	новый MVP pipeline framework;
+	•	Stage 1 CAD / geometry engine;
+	•	supporting services;
+	•	legacy admin / training / portal stacks.
+
+Система в целом ориентирована на такой поток:
+
+image input -> perception / geometry extraction -> context / planning -> CAD execution -> export / artifacts
+
+Functional intent
+
+С высокой вероятностью основная идея системы:
+	•	принимать входное изображение,
+	•	извлекать 2D / geometry-level representation,
+	•	построить planning layer,
+	•	преобразовать результат в CoreOps / CAD-compatible flow,
+	•	сгенерировать CAD / STL / export artifacts,
+	•	сохранить артефакты и стейт джоба,
+	•	вернуть результат через API.
+
+⸻
+
+3. Top-level repository structure
+
+ory_prod_ai_1/
+├── ai-core/                           # LLM wrapper service (vLLM endpoints)
+├── apps/                              # New MVP microservices
+│   └── api/                           # Admin job API (FastAPI)
+├── iae/                               # New generalized pipeline framework
+│   ├── contracts/                     # Schema definitions
+│   ├── llm/                           # LLM agents, registry, providers
+│   ├── pipeline/                      # Main pipeline orchestration
+│   ├── storage/                       # Job artifacts management
+│   ├── eval/                          # Experimental evaluation placeholder
+│   └── config.py                      # Central environment config
+├── ikonaris-iae-stage1/               # Primary Stage 1 geometry engine (legacy/main parallel stack)
+│   ├── engine/                        # Pipeline orchestrator, CAD client, perception stub
+│   ├── gateway/                       # HTTP API gateway for Stage 1
+│   ├── trainer/                       # Training code & Dockerfile
+│   ├── perception/                    # Geometry2D perception service
+│   ├── scripts/                       # Dataset generation, AWS packaging, automation
+│   ├── tools/                         # CLI utilities
+│   ├── docs/                          # Stage 1 docs
+│   └── {datasets, runs, weights}/     # Data-heavy training/eval artifacts
+├── orynd-stage1-monorepo/             # Legacy monorepo
+│   ├── apps/
+│   │   ├── backend/                   # Legacy FastAPI backend
+│   │   ├── frontend/                  # Legacy React/Next frontend
+│   │   └── model_structure/           # SQLModel service
+│   ├── ml/                            # Training configs & scripts
+│   └── docker-compose.yml
+├── orynd_stage1_admin_portal/         # Legacy admin portal
+│   ├── backend/
+│   └── frontend/
+├── orynd_stage1_admin_portал/         # Legacy portal variant with Cyrillic name
+│   ├── backend/
+│   └── frontend/
+├── docs/                              # Repository-level documentation
+├── STRUCTURE.md                       # High-level structure guide
+├── REPORT.md                          # Entrypoints & pipeline overview
+└── {data, debug, scripts, tools}/     # Shared artifacts & utilities
+
+
+⸻
+
+4. High-level architecture map
+
+Ниже - не просто дерево, а карта того, как это выглядит как система.
+
+flowchart TB
+    User[User / Operator] --> API[apps/api/main.py<br/>FastAPI Admin API]
+
+    API --> Runner[iae/pipeline/runner.py<br/>Central Pipeline Orchestrator]
+
+    Runner --> Input[00_input / normalize]
+    Runner --> Search[01_search / placeholder]
+    Runner --> Geom[iae/geom_runtime<br/>Geometry Block]
+    Runner --> Context[iae/pipeline/context_agent.py<br/>Analytics / Context Block]
+    Runner --> Planner[Plan Layer<br/>strict-paid or LLM or fallback]
+    Runner --> CAD[CAD / build / export]
+    Runner --> Storage[iae/storage/artifacts.py<br/>State + Artifacts + Zip]
+
+    Geom --> Planner
+    Context --> Planner
+    Planner --> CAD
+    CAD --> Storage
+
+    Storage --> Jobs[data/jobs/<job_id>]
+    Storage --> Download[download / artifacts endpoints]
+
+    Web[apps/web/lib/chat_orchestrator.ts<br/>Partial frontend client] -. mismatched .-> API
+
+    Legacy1[ikonaris-iae-stage1] -. parallel / legacy-active .-> API
+    Legacy2[orynd-stage1-monorepo] -. legacy / archived .-> API
+    Legacy3[orynd_stage1_admin_portal] -. separate product line .-> API
+    AICore[ai-core] -. optional LLM proxy .-> Runner
+
+
+⸻
+
+5. Active stack vs legacy stack
+
+Likely active MVP stack
+
+Это выглядит как основной современный рабочий стек:
+	•	apps/api/main.py
+	•	iae/pipeline/runner.py
+	•	iae/pipeline/context_agent.py
+	•	iae/geom_runtime/*
+	•	iae/storage/artifacts.py
+	•	iae/config.py
+
+Parallel older/full engine
+
+Это выглядит как parallel older engine, который не является прямым current /run path, но всё ещё присутствует и местами может использоваться:
+	•	ikonaris-iae-stage1/*
+
+Legacy / archived / disconnected stacks
+
+С высокой вероятностью это уже не current canonical path, а старые или отдельные продуктовые зоны:
+	•	orynd-stage1-monorepo/*
+	•	orynd_stage1_admin_portal/*
+	•	orynd_stage1_admin_portал/*
+
+Auxiliary / optional layer
+
+Отдельный supporting layer:
+	•	ai-core/*
+
+⸻
+
+6. Likely entrypoints
+
+Entrypoint	Path	Purpose	Status
+MVP Admin API	apps/api/main.py	Job creation, upload, run, state tracking	Active MVP
+Stage 1 Gateway	ikonaris-iae-stage1/gateway/app.py	HTTP wrapper for Stage 1 engine	Legacy-active
+AI Core LLM	ai-core/app/main.py	OpenAI-compatible endpoints (/v1/complete, /v1/embed)	Active auxiliary
+Model Structure	orynd-stage1-monorepo/apps/model_structure/app/main.py	Dataset / experiment / model version tracking	Legacy optional
+Legacy Backend	orynd-stage1-monorepo/apps/backend/app/main.py	Training job manager / analytics	Legacy
+Pipeline Runner	iae/pipeline/runner.py	Main orchestration: normalize -> perception -> dims -> context -> plan -> cad -> export	MVP core
+LLM Plan Agent	iae/llm/plan_agent.py	LLM-based CoreOps generation	Experimental opt-in
+
+
+⸻
+
+7. Main entrypoints - inspected archive view
+
+Backend entrypoints
+	•	work/AI MODEL_3/apps/api/main.py
+	•	FastAPI main operational API
+	•	endpoints:
+	•	/admin/jobs
+	•	/admin/jobs/{job_id}/upload
+	•	/admin/jobs/{job_id}/run
+	•	/admin/jobs/{job_id}/artifacts*
+	•	/admin/jobs/{job_id}/download
+	•	/admin/jobs/{job_id}/edit
+	•	/health
+
+Frontend-related entrypoint
+	•	work/AI MODEL_3/apps/web/lib/chat_orchestrator.ts
+	•	client-side orchestration helper only
+	•	not a full frontend app entrypoint in the inspected subtree
+	•	targets /v1/chat/*, which does not match active /admin/jobs/* API
+
+Runner / worker / job entrypoints
+	•	work/AI MODEL_3/iae/pipeline/runner.py
+	•	work/AI MODEL_3/tools/run_job_dry.py
+	•	work/AI MODEL_3/tools/jobctl.py
+
+CLI / scripts
+	•	work/AI MODEL_3/scripts/job_cli.sh
+	•	work/AI MODEL_3/scripts/e2e_demo.py
+	•	work/AI MODEL_3/scripts/e2e_demo.sh
+	•	alternate stub CLI:
+	•	work/AI MODEL_3/iae/sketch_pipeline/run.py
+
+⸻
+
+8. Orchestrators and control layer
+
+Это один из самых важных блоков.
+Здесь ключевая задача - не просто назвать файлы, а понять, кто реально рулит потоком.
+
+8.1 Active top-level orchestrator
+
+iae/pipeline/runner.py - это выглядит как центральный active orchestrator.
+
+Role
+Главный pipeline executor.
+
+Inputs
+	•	job_id
+	•	force
+	•	strict_paid
+	•	env flags:
+	•	PIPELINE_MODE
+	•	feature flags
+	•	USE_LLM
+	•	model / endpoint configs
+
+Downstream calls
+	•	geometry:
+	•	iae.geom_runtime.run_geometry
+	•	context / analytics:
+	•	iae.pipeline.context_agent.run
+	•	planning:
+	•	strict-paid:
+	•	iae.agents.plan_agent.generate_coreops
+	•	optional non-strict:
+	•	iae.llm.plan_agent.plan_coreops
+	•	fallback deterministic plan
+	•	preview:
+	•	tools/preview_build.py
+	•	response:
+	•	iae.llm.response_agent.respond
+
+Outputs / side effects
+	•	pipeline artifacts
+	•	state.json
+	•	events.log
+	•	events.jsonl
+	•	metrics/*
+	•	summary.json
+	•	report.json
+	•	timeline.md
+	•	project.zip
+
+8.2 API control orchestrator
+
+apps/api/main.py - active API control layer around the pipeline.
+
+Role
+Принимает job lifecycle requests и дергает pipeline execution.
+
+Receives
+	•	job_id
+	•	upload
+	•	mode
+	•	force
+	•	case
+	•	edit payloads
+
+Calls
+	•	runner.run(...)
+	•	optionally run_job_dry(...)
+
+Effects
+	•	state transitions
+	•	event logging
+	•	artifact indexing
+	•	zip packaging
+	•	edit bridge calls
+
+8.3 Analytics sub-orchestrator
+
+iae/pipeline/context_agent.py
+
+Role
+Это не просто helper. По факту это analytics/context sub-orchestrator.
+
+Receives
+	•	perception data
+	•	dims
+	•	view metadata
+	•	possibly geometry-derived facts
+
+Produces
+	•	context.json
+	•	context_state.json
+	•	planning_hints.json
+	•	context/*
+
+8.4 Parallel / likely legacy orchestrators
+
+Есть несколько параллельных путей, которые не выглядят как main current path, но явно существуют:
+
+iae/sketch_pipeline/pipeline.py
+	•	fixed order stub pipeline:
+	•	PerceptionStage -> GeometryStage -> ContextStage
+
+iae/sketch_pipeline/orchestrator.py
+	•	YAML-driven stage runner
+	•	schema validation
+	•	caching
+	•	looks like alternate / older architecture path
+
+iae/orchestrator/model_orchestrator.py
+	•	auxiliary wrapper around /admin/jobs/*
+	•	not confirmed as main API server entrypoint
+
+ikonaris-iae-stage1/engine/pipeline_orchestrator.py
+	•	older full engine orchestrator
+	•	separate Stage 1 stack
+	•	not directly called from current apps/api/main.py active run path
+
+iae/integrations/orchestrator_adapter.py
+	•	adapter layer with mode=real|mvp
+	•	auxiliary / uncertain role in current active flow
+
+⸻
+
+9. Orchestrator connectivity diagram
+
+flowchart LR
+    API[apps/api/main.py] --> Runner[iae/pipeline/runner.py]
+
+    Runner --> Geom[geom_runtime.run_geometry]
+    Runner --> Context[context_agent.run]
+    Runner --> Plan1[iae.agents.plan_agent.generate_coreops]
+    Runner --> Plan2[iae.llm.plan_agent.plan_coreops]
+    Runner --> PlanFallback[Deterministic fallback planner]
+    Runner --> Response[iae.llm.response_agent.respond]
+    Runner --> Storage[iae/storage/artifacts.py]
+
+    SketchLegacy[iae/sketch_pipeline/*] -. alternate path .-> Runner
+    Stage1Legacy[ikonaris-iae-stage1/engine/pipeline_orchestrator.py] -. parallel legacy path .-> Runner
+    Adapter[iae/integrations/orchestrator_adapter.py] -. auxiliary .-> Runner
+
+
+⸻
+
+10. Geometry block
+
+10.1 Geometry block overview
+
+Активный geometry runtime расположен в:
+	•	iae/geom_runtime/*
+
+Он отвечает за:
+	•	детекции,
+	•	geometry extraction,
+	•	post-processing,
+	•	fusion / dedupe,
+	•	формирование geometry artifacts,
+	•	совместимость для дальнейших perception / dims / planning stages.
+
+10.2 Geometry block files/modules
+	•	iae/geom_runtime/runtime.py
+	•	iae/geom_runtime/yolo_infer.py
+	•	iae/geom_runtime/opencv_post.py
+	•	iae/geom_runtime/fusion.py
+	•	iae/geom_runtime/weights.py
+	•	iae/geom_runtime/schemas.py
+
+10.3 Internal geometry sequence
+
+Подтвержденная последовательность выглядит так:
+	1.	Resolve YOLO weights
+	2.	Run YOLO detections
+	3.	Run OpenCV contour / circle / line detectors
+	4.	Fuse and dedupe detections
+	5.	Build structured JSON outputs
+	6.	Render overlays
+	7.	Emit metrics and logs
+
+10.4 Geometry inputs
+	•	input.png
+	•	model weights
+	•	runtime config / env / presets
+
+10.5 Geometry outputs
+	•	03_geom/geometry2d_raw.json
+	•	03_geom/geometry2d_fused.json
+	•	03_geom/sketch_2d.json
+	•	03_geom/geom.metrics.json
+	•	03_geom/weights_resolved.json
+	•	overlays:
+	•	input_annotated.png
+	•	contours.png
+	•	circles.png
+	•	03_geom/geom.log
+	•	compatibility outputs:
+	•	03_geom/compat/perception.json
+	•	03_geom/compat/dims.json
+
+10.6 Geometry orchestration
+
+Geometry block вызывается из runner.py на этапе geom_step, а затем его outputs потребляются в:
+	•	perception_step
+	•	dims_step
+	•	context_step
+	•	plan_step
+
+⸻
+
+11. Geometry block diagram
+
+flowchart TD
+    Input[input.png] --> Resolve[weights.py<br/>resolve weights]
+    Resolve --> YOLO[yolo_infer.py<br/>YOLO detections]
+    YOLO --> OpenCV[opencv_post.py<br/>contours/circles/lines]
+    OpenCV --> Fusion[fusion.py<br/>normalize + dedupe + fallback outline]
+    Fusion --> Raw[geometry2d_raw.json]
+    Fusion --> Fused[geometry2d_fused.json]
+    Fusion --> Sketch[sketch_2d.json]
+    Fusion --> Compat[compat perception.json / dims.json]
+    Fusion --> Overlays[input_annotated / contours / circles]
+    Fusion --> Metrics[geom.metrics.json / geom.log]
+
+
+⸻
+
+12. Analytics block
+
+12.1 Analytics block overview
+
+Analytics / planning logic не лежит в одном месте.
+Он разделён между:
+	•	context reasoning,
+	•	planning agents,
+	•	optional LLM routing,
+	•	final response generation.
+
+Это означает, что analytics block - многочастный, а не один isolated service.
+
+12.2 Analytics-related files/modules
+
+Context analytics
+	•	iae/pipeline/context_agent.py
+	•	iae/pipeline/context_store.py
+
+LLM routing / registry / guards
+	•	iae/llm/registry.py
+	•	iae/llm/model_registry.json
+	•	iae/llm/json_guard.py
+
+Plan generation
+	•	strict-paid planner:
+	•	iae/agents/plan_agent.py
+	•	optional non-strict planner:
+	•	iae/llm/plan_agent.py
+
+Response summarization
+	•	iae/llm/response_agent.py
+
+Side agents / weakly integrated
+	•	iae/agents/promptformer/agent.py
+	•	iae/agents/search/agent.py
+	•	iae/agents/orchestrator/agent.py
+
+12.3 Analytics internal sequence
+
+Типовой flow выглядит так:
+	1.	Context facts extraction from perception / dims / geometry outputs
+	2.	Complexity scoring
+	3.	Route decision:
+	•	deterministic
+	•	api_llm
+	4.	Optional context LLM augmentation
+	5.	Stage-B outputs:
+	•	features
+	•	assumptions
+	•	hypotheses
+	•	ops_plan
+	•	fixpack / hard-fail gate
+	6.	Plan generation:
+	•	strict-paid planner via Gemini / OpenAI
+	•	optional LLM plan
+	•	deterministic fallback CoreOps
+	7.	Optional final response LLM
+
+12.4 Analytics inputs
+	•	perception
+	•	dims
+	•	context
+	•	user request
+	•	geometry outputs
+
+12.5 Analytics outputs
+	•	context.json
+	•	planning_hints.json
+	•	context/*
+	•	planning artifacts
+	•	assistant_response.json
+	•	LLM traces:
+	•	context/llm_calls.json
+	•	llm/calls.jsonl
+
+12.6 Orchestration coupling
+
+Analytics вызывается напрямую из runner.py, а API layer управляет:
+	•	mode selection
+	•	strict-paid gating
+	•	external vs internal planning path
+
+⸻
+
+13. Analytics block diagram
+
+flowchart TD
+    Inputs[perception + dims + geometry + user request] --> ContextFacts[context_agent.py<br/>facts extraction]
+    ContextFacts --> Route[complexity score / route decision]
+    Route --> Deterministic[deterministic path]
+    Route --> APILLM[api_llm path]
+    Route --> OptionalLLM[optional context LLM augmentation]
+
+    Deterministic --> PlanFallback[deterministic CoreOps fallback]
+    APILLM --> PaidPlanner[iae/agents/plan_agent.py<br/>Gemini/OpenAI]
+    OptionalLLM --> LLMPlanner[iae/llm/plan_agent.py]
+
+    PlanFallback --> PlanOut[plan artifacts / CoreOps]
+    PaidPlanner --> PlanOut
+    LLMPlanner --> PlanOut
+
+    PlanOut --> Response[iae/llm/response_agent.py<br/>optional assistant response]
+    Response --> Final[assistant_response.json / llm traces]
+
+
+⸻
+
+14. Backend integration
+
+14.1 Active request flow
+	1.	POST /admin/jobs
+	•	creates job folder
+	•	writes initial state.json
+	2.	POST /admin/jobs/{job_id}/upload
+	•	stores input.png
+	3.	POST /admin/jobs/{job_id}/run
+	•	selects mode
+	•	executes pipeline
+	4.	GET /admin/jobs/{job_id}
+	•	reads job state
+	5.	artifact / download endpoints
+	•	serve outputs from filesystem
+	6.	optional edit endpoints
+	•	patch / regen outputs
+
+14.2 Backend handlers / services
+
+apps/api/main.py выглядит как single-file control layer, то есть:
+	•	handlers находятся в одном месте,
+	•	отдельного выраженного service layer здесь не видно,
+	•	core execution делегируется в iae.pipeline.runner.
+
+14.3 Edit bridge path
+
+Edit endpoint связывается с:
+	•	iae.edits.coreops_patch.apply_coreops_patch
+	•	optional CAD bridge:
+	•	iae.cad.coreops_to_cad_adapter.build_cad_exec_request
+	•	optional legacy import:
+	•	ikonaris-iae-stage1/engine/cad_plate_with_holes.py
+
+14.4 Validation / serialization
+
+Используются:
+	•	JobState
+	•	StepState
+	•	ArtifactState
+	•	ErrorEntry
+	•	edit payload models
+
+Плюс contract schemas в:
+	•	iae/contracts/*
+
+14.5 Output handling
+
+Артефакты индексируются в:
+	•	state.artifacts
+
+Логи:
+	•	events.log
+	•	events.jsonl
+
+Архив проекта:
+	•	iae/storage/artifacts.py::build_project_zip
+
+⸻
+
+15. Backend flow diagram
+
+sequenceDiagram
+    participant U as User / Operator
+    participant API as apps/api/main.py
+    participant FS as data/jobs/<job_id>
+    participant RUN as iae/pipeline/runner.py
+    participant GEO as iae/geom_runtime
+    participant CTX as iae/pipeline/context_agent.py
+    participant PLAN as planners
+    participant CAD as cad/export
+    participant STORE as iae/storage/artifacts.py
+
+    U->>API: POST /admin/jobs
+    API->>FS: create job folder + initial state.json
+    U->>API: POST /admin/jobs/{job_id}/upload
+    API->>FS: save input.png
+    U->>API: POST /admin/jobs/{job_id}/run
+    API->>RUN: runner.run(job_id, mode, flags)
+
+    RUN->>GEO: geom_step
+    GEO-->>RUN: geometry artifacts
+
+    RUN->>CTX: context_step
+    CTX-->>RUN: context / planning hints
+
+    RUN->>PLAN: plan_step
+    PLAN-->>RUN: CoreOps / plan outputs
+
+    RUN->>CAD: cad_step / export_step
+    CAD-->>RUN: model / preview / export outputs
+
+    RUN->>STORE: persist artifacts + logs + zip
+    STORE-->>API: updated state/artifacts
+
+    API-->>U: final serialized state
+
+
+⸻
+
+16. Frontend integration
+
+16.1 Inspected frontend-related structure
+
+В inspected subtree найден:
+	•	apps/web/lib/chat_orchestrator.ts
+
+Но полноценного frontend application shell в этом subtree не видно.
+
+16.2 Backend communication expected by frontend client
+
+apps/web/lib/chat_orchestrator.ts ожидает:
+	•	POST /v1/chat/submit
+	•	GET /v1/chat/status
+	•	GET /v1/chat/artifacts
+
+16.3 Actual active backend routes
+
+apps/api/main.py экспонирует:
+	•	/admin/jobs/*
+	•	/health
+
+16.4 Main conclusion
+
+Здесь есть route mismatch:
+	•	frontend helper ожидает /v1/chat/*
+	•	backend реально даёт /admin/jobs/*
+
+16.5 Other frontend zones
+
+Есть отдельные полноценные frontend trees в:
+	•	orynd-stage1-monorepo/apps/frontend
+	•	orynd_stage1_admin_portal/frontend
+
+Но они выглядят как другие продуктовые линии, а не active frontend for current Stage1 MVP API.
+
+16.6 Frontend integration status
+
+Текущее состояние лучше описывать так:
+	•	apps/web integration: partial / mismatched
+	•	legacy monorepo frontend: legacy / separate
+	•	admin portal frontend: separate product domain
+	•	active MVP path: API-first, frontend not canonically wired
+
+⸻
+
+17. Frontend-backend integration diagram
+
+flowchart LR
+    WebHelper[apps/web/lib/chat_orchestrator.ts] --> ChatRoutes[/v1/chat/* expected/]
+    API[apps/api/main.py] --> AdminRoutes[/admin/jobs/* actual/]
+
+    ChatRoutes -. mismatch .-> AdminRoutes
+
+    LegacyFE1[orynd-stage1-monorepo/apps/frontend] -. separate / legacy .-> API
+    LegacyFE2[orynd_stage1_admin_portal/frontend] -. separate domain .-> API
+
+
+⸻
+
+18. End-to-end pipeline reconstruction
+
+Ниже - step-by-step flow без сокращения логики.
+
+18.1 Main flow
+	1.	Create job directory and initialize state.json
+	2.	Upload input image as input.png
+	3.	Run endpoint normalizes mode:
+	•	dry -> run_job_dry
+	•	real/paid -> runner.run(strict_paid=True, PIPELINE_MODE=paid)
+	•	mvp/auto -> runner.run(...)
+	4.	input_step
+	•	verify input
+	•	write 00_input/*
+	5.	normalize_step
+	•	produce normalized.png
+	6.	search_step
+	•	currently placeholder / skip behavior
+	•	writes 01_search/*
+	7.	geom_step
+	•	execute geometry runtime
+	•	produce 03_geom/*
+	8.	perception_step
+	•	strict-paid: uses 03_geom/compat/perception.json
+	•	non-strict: expects root perception.json
+	9.	dims_step
+	•	strict-paid: uses 03_geom/compat/dims.json
+	•	non-strict: derives dims.json from geometry
+	10.	sizegrid_pre_step
+
+	•	writes sizegrid_pre.json
+	•	writes 02_sizegrid/sizegrid_pre.json
+
+	11.	context_step
+
+	•	runs context agent
+	•	writes context artifacts
+
+	12.	plan_step
+
+	•	strict-paid: external API plan generation
+	•	non-strict: optional LLM planner or deterministic fallback
+
+	13.	sizegrid_final_step
+
+	•	derive final sizegrid from plan + dims
+
+	14.	cad_step
+
+	•	dry: skipped
+	•	strict-paid: guarded / stub usage
+	•	non-strict: generates model.stl fallback
+
+	15.	export_step
+
+	•	create project.zip
+
+	16.	preview_step
+
+	•	generate public/preview.glb
+	•	generate public/preview_manifest.json
+
+	17.	log_finalize_step
+
+	•	write report.json
+	•	write summary.json
+	•	write timeline.md
+	•	optional assistant_response.json
+	•	metrics
+
+	18.	API returns final serialized state
+	19.	artifacts become downloadable
+
+18.2 Branch behavior
+
+Есть как минимум следующие branch points:
+	•	mode branch:
+	•	dry
+	•	paid
+	•	mvp/auto
+	•	planning branch:
+	•	strict-paid external planner
+	•	optional local/non-strict LLM planner
+	•	deterministic fallback
+	•	cad branch:
+	•	dry skip
+	•	stub / guarded path
+	•	actual non-strict artifact output path
+
+⸻
+
+19. End-to-end sequence diagram
+
+flowchart TD
+    A[Create job] --> B[Upload input.png]
+    B --> C[Run job / select mode]
+    C --> D[input_step]
+    D --> E[normalize_step]
+    E --> F[search_step]
+    F --> G[geom_step]
+    G --> H[perception_step]
+    H --> I[dims_step]
+    I --> J[sizegrid_pre_step]
+    J --> K[context_step]
+    K --> L[plan_step]
+    L --> M[sizegrid_final_step]
+    M --> N[cad_step]
+    N --> O[export_step]
+    O --> P[preview_step]
+    P --> Q[log_finalize_step]
+    Q --> R[state + artifacts + zip + response]
+
+
+⸻
+
+20. Inputs, outputs, artifacts, and storage
+
+20.1 Inputs
+	•	uploaded image:
+	•	input.png
+	•	optional:
+	•	prompt.txt
+	•	meta.json
+	•	edit params such as:
+	•	thickness_mm
+	•	hole_diameter_mm
+	•	env/config inputs:
+	•	model selection
+	•	API keys
+	•	mode flags
+	•	planner settings
+	•	jobs root
+
+20.2 Outputs
+	•	state / status:
+	•	state.json
+	•	summary.json
+	•	report.json
+	•	timeline.md
+	•	geometry / context / plan / cad / export artifacts
+	•	assistant_response.json
+	•	project.zip
+
+20.3 Intermediate artifacts
+	•	00_input/*
+	•	01_search/*
+	•	02_sizegrid/*
+	•	03_geom/*
+	•	04_context/*
+	•	05_plan/*
+	•	06_cad/*
+	•	07_exports/*
+
+Также:
+	•	context/*
+	•	features
+	•	assumptions
+	•	hypotheses
+	•	ops_plan
+	•	fixpack artifacts
+
+20.4 Logs and traces
+	•	events.log
+	•	events.jsonl
+	•	context_snapshots.jsonl
+	•	metrics/stage_timings.json
+	•	metrics/run_summary.json
+	•	llm/calls.jsonl
+	•	context/llm_calls.json
+
+20.5 Exported/generated files
+	•	project.zip
+	•	public/preview.glb
+	•	public/preview_manifest.json
+	•	optional patched macro / CAD artifacts from /edit
+
+20.6 Storage locations / integrations
+
+Local storage
+	•	local filesystem job store:
+	•	IAE_JOBS_ROOT
+	•	or default:
+	•	work/AI MODEL_3/data/jobs
+
+External integrations
+	•	Gemini / OpenAI HTTP:
+	•	strict-paid planner
+	•	Ollama / OpenAI-compatible endpoints:
+	•	optional LLM providers
+	•	optional CAD bridge import into:
+	•	ikonaris-iae-stage1 engine module
+
+Separate storage models in parallel stacks
+В других project trees встречаются DB / S3 / additional storage models, но они не выглядят как primary active storage path текущего inspected MVP run flow.
+
+⸻
+
+21. Artifact layout diagram
+
+flowchart LR
+    Job[data/jobs/<job_id>] --> Input[00_input]
+    Job --> Search[01_search]
+    Job --> SizeGrid[02_sizegrid]
+    Job --> Geom[03_geom]
+    Job --> Context[04_context]
+    Job --> Plan[05_plan]
+    Job --> CAD[06_cad]
+    Job --> Exports[07_exports]
+    Job --> RootFiles[state.json / summary.json / report.json / timeline.md]
+    Job --> Logs[events.log / events.jsonl / metrics / llm traces]
+    Job --> Public[public/preview.glb / preview_manifest.json]
+    Job --> Zip[project.zip]
+
+
+⸻
+
+22. File and directory responsibility map
+
+22.1 Major directories
+	•	work/AI MODEL_3/apps/api
+	•	active job API
+	•	work/AI MODEL_3/iae/pipeline
+	•	active orchestration / control flow
+	•	work/AI MODEL_3/iae/geom_runtime
+	•	active geometry processing
+	•	work/AI MODEL_3/iae/llm
+	•	providers / model selection / guards / response generation
+	•	work/AI MODEL_3/iae/storage
+	•	artifact persistence / zip / events
+	•	work/AI MODEL_3/data/jobs
+	•	persisted run artifacts
+	•	parallel stacks:
+	•	ikonaris-iae-stage1
+	•	orynd-stage1-monorepo
+	•	orynd_stage1_admin_portal
+	•	ai-core
+
+22.2 Source-of-truth files for active architecture
+	•	apps/api/main.py
+	•	iae/pipeline/runner.py
+	•	iae/pipeline/context_agent.py
+	•	iae/geom_runtime/runtime.py
+	•	iae/storage/artifacts.py
+	•	iae/config.py
+
+22.3 Geometry-critical files
+	•	iae/geom_runtime/yolo_infer.py
+	•	iae/geom_runtime/opencv_post.py
+	•	iae/geom_runtime/fusion.py
+	•	iae/geom_runtime/weights.py
+	•	iae/geom_runtime/schemas.py
+
+22.4 Analytics / planning-critical files
+	•	iae/agents/plan_agent.py
+	•	iae/llm/plan_agent.py
+	•	iae/llm/registry.py
+	•	iae/llm/json_guard.py
+	•	iae/llm/response_agent.py
+	•	iae/pipeline/context_store.py
+
+22.5 Likely support / legacy / alternate paths
+	•	iae/sketch_pipeline/*
+	•	iae/geometry/*
+	•	iae/orchestrator/*
+	•	iae/integrations/orchestrator_adapter.py
+	•	ikonaris-iae-stage1/*
+	•	orynd-stage1-monorepo/*
+	•	orynd_stage1_admin_portal/*
+	•	ai-core/*
+
+⸻
+
+23. File responsibility diagram
+
+flowchart TB
+    API[apps/api/main.py] --> RUNNER[iae/pipeline/runner.py]
+    RUNNER --> CONTEXT[iae/pipeline/context_agent.py]
+    RUNNER --> GEOM[iae/geom_runtime/runtime.py]
+    RUNNER --> STORAGE[iae/storage/artifacts.py]
+    RUNNER --> CONFIG[iae/config.py]
+
+    GEOM --> YOLO[yolo_infer.py]
+    GEOM --> OCV[opencv_post.py]
+    GEOM --> FUSION[fusion.py]
+
+    CONTEXT --> REGISTRY[iae/llm/registry.py]
+    CONTEXT --> JSONGUARD[iae/llm/json_guard.py]
+    RUNNER --> PLANAGENT[iae/agents/plan_agent.py]
+    RUNNER --> LLMPLAN[iae/llm/plan_agent.py]
+    RUNNER --> RESPONSE[iae/llm/response_agent.py]
+
+    LEGACY1[ikonaris-iae-stage1] -. parallel .-> RUNNER
+    LEGACY2[iae/sketch_pipeline] -. alternate .-> RUNNER
+
+
+⸻
+
+24. Confirmed facts vs inferred points
+
+24.1 Confirmed by code
+	•	Active API routes are /admin/jobs/* and /health in apps/api/main.py
+	•	Central execution is iae/pipeline/runner.py::run
+	•	Geometry runtime used by runner is iae/geom_runtime/run_geometry
+	•	Context stage uses iae/pipeline/context_agent.run
+	•	Strict-paid planner uses iae/agents/plan_agent.py direct HTTP calls
+	•	Artifacts / events / zip are persisted through iae/storage/artifacts.py
+	•	apps/web/lib/chat_orchestrator.ts targets /v1/chat/*
+	•	/v1/chat/* is not implemented in apps/api/main.py
+	•	Multiple historical artifact layouts exist in data/jobs/*
+
+24.2 Strongly inferred
+	•	Current active architecture is:
+	•	apps/api + iae pipeline + geom_runtime
+	•	ikonaris-iae-stage1 is a parallel older / legacy-active engine
+	•	orynd_stage1_admin_portal and orynd-stage1-monorepo are separate product lines, not direct dependencies of current run path
+	•	apps/web integration is incomplete or mismatched against the current backend contract
+
+24.3 Unclear / needs confirmation
+	•	Canonical production frontend for current /admin/jobs/* API
+	•	Intended long-term canonical engine:
+	•	iae runner path
+	•	vs ikonaris-iae-stage1 engine path
+	•	Whether non-strict path expects external / pre-existing perception.json in some broader historical flow
+	•	Whether auxiliary orchestrator layers are still used in some non-primary execution environments
+
+⸻
+
+25. Most architecture-critical files
+
+Если человек хочет быстро понять систему, то первым делом ему нужно смотреть:
+	1.	work/AI MODEL_3/apps/api/main.py
+	2.	work/AI MODEL_3/iae/pipeline/runner.py
+	3.	work/AI MODEL_3/iae/pipeline/context_agent.py
+	4.	work/AI MODEL_3/iae/geom_runtime/runtime.py
+	5.	work/AI MODEL_3/iae/geom_runtime/yolo_infer.py
+	6.	work/AI MODEL_3/iae/geom_runtime/fusion.py
+	7.	work/AI MODEL_3/iae/agents/plan_agent.py
+	8.	work/AI MODEL_3/iae/llm/registry.py
+	9.	work/AI MODEL_3/iae/llm/json_guard.py
+	10.	work/AI MODEL_3/iae/storage/artifacts.py
+	11.	work/AI MODEL_3/iae/config.py
+	12.	work/AI MODEL_3/apps/web/lib/chat_orchestrator.ts
+
+⸻
+
+26. Executive summary
+
+What this repository most likely is
+
+Это гибридная production + experimental ML/CAD system, где одновременно сосуществуют:
+	•	current MVP pipeline stack,
+	•	legacy Stage 1 engine,
+	•	older monorepo,
+	•	admin portal branches,
+	•	optional LLM layer.
+
+What currently looks active
+
+Самый правдоподобный active path:
+	•	apps/api/main.py
+	•	iae/pipeline/runner.py
+	•	iae/geom_runtime/*
+	•	iae/pipeline/context_agent.py
+	•	iae/storage/artifacts.py
+
+What looks non-canonical or disconnected
+	•	apps/web/lib/chat_orchestrator.ts - route mismatch with backend
+	•	orynd-stage1-monorepo/* - legacy / archived path
+	•	orynd_stage1_admin_portal/* - separate portal domain
+	•	iae/sketch_pipeline/* - alternate / likely legacy pipeline
+	•	ikonaris-iae-stage1/* - parallel older engine
+
+Main architecture takeaway
+
+Архитектура не монолитная и не полностью очищенная.
+Она выглядит как transition-state system, где:
+	•	новый pipeline уже есть,
+	•	active orchestration уже выделена,
+	•	geometry runtime оформлен отдельно,
+	•	analytics / planning слой уже собран,
+	•	но параллельно всё ещё живут legacy ветки, alternate orchestrators и несведённые frontend contracts.
+
